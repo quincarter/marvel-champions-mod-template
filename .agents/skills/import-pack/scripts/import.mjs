@@ -4,9 +4,11 @@
 //
 //   node .agents/skills/import-pack/scripts/import.mjs <src-folder> [--id <pack-id>] [--dry]
 //
-// Runs `mc-pack import-marvelcdb <src> --out . [--id <pack-id>]` (a dry run with --dry), then `mc-pack validate .
-// --allow-unscripted`. Exit 0: imported and only unscripted abilities remain. Exit 1: a real problem. Exit 2: usage.
-import { clip, parseValidate, readCards, abilityIndex, run, unscriptedId } from "../../../../scripts/lib/pack-cards.mjs";
+// Runs `mc-pack import-marvelcdb <src> --out <repo root> [--id <pack-id>]` (a dry run with --dry), then
+// `mc-pack validate . --allow-unscripted` at the repo root. Exit 0: imported and only unscripted abilities remain.
+// Exit 1: a real problem. Exit 2: usage.
+import { resolve } from "node:path";
+import { clip, parseValidate, readCards, abilityIndex, REPO_ROOT, run, unscriptedId } from "../../../../scripts/lib/pack-cards.mjs";
 
 const args = process.argv.slice(2);
 const src = args.find((a) => !a.startsWith("--") && args[args.indexOf(a) - 1] !== "--id");
@@ -14,11 +16,17 @@ const idAt = args.indexOf("--id");
 const id = idAt >= 0 ? args[idAt + 1] : undefined;
 const dry = args.includes("--dry");
 if (!src) {
-  console.error("usage: import.mjs <src-folder> [--id <pack-id>] [--dry]");
+  console.error("usage: import.mjs <src-folder> [--id <pack-id>] [--dry]   (writes into this repo)");
   process.exit(2);
 }
+if (id !== undefined && (!/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(id) || id.length > 64)) {
+  console.error(`--id ${id}: a pack id is lowercase letters, digits and single dashes, at most 64 characters`);
+  process.exit(2);
+}
+// The pack is the repo root (MC_PACK_DIR: another folder, for tests).
+const out = process.env.MC_PACK_DIR || REPO_ROOT;
 
-const importArgs = ["import-marvelcdb", src, ...(dry ? [] : ["--out", "."]), ...(id ? ["--id", id] : [])];
+const importArgs = ["import-marvelcdb", resolve(src), ...(dry ? [] : ["--out", out]), ...(id ? ["--id", id] : [])];
 const imported = run("mc-pack", importArgs);
 const text = `${imported.stdout}${imported.stderr}`.trim();
 // The importer's own report is long; show its header lines and its notes only.
@@ -29,10 +37,15 @@ if (imported.status !== 0) {
   process.exit(1);
 }
 if (dry) process.exit(0);
+process.chdir(out);
 
 const validated = run("mc-pack", ["validate", ".", "--allow-unscripted"]);
 const { defects, unscripted, summary } = parseValidate(`${validated.stdout}\n${validated.stderr}`);
 console.log(`\n${summary}`);
+if (validated.status !== 0 && defects.length === 0) {
+  // validate failed before it could list problems (the SDK did not start, the pack did not load): show why.
+  console.log(`\nvalidate failed:\n${clip(`${validated.stdout}\n${validated.stderr}`, 1200)}`);
+}
 if (defects.length > 0) {
   console.log(`\n${defects.length} problem(s) to fix before scripting (see docs/validation-errors.md):`);
   for (const d of defects) console.log(`  ${d.path}: ${d.message}`);
@@ -45,4 +58,4 @@ for (const issue of unscripted) {
   console.log(`- ${abilityId}\n    card ${info?.card} "${info?.name}" (${info?.type}, ${info?.where})\n    text: ${clip(info?.text ?? "", 300)}`);
 }
 console.log("\nNext: script each ability (script-card skill), then run validate-and-fix.");
-process.exit(defects.length > 0 ? 1 : 0);
+process.exit(validated.status !== 0 || defects.length > 0 ? 1 : 0);

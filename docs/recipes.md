@@ -173,11 +173,12 @@ after Captain America's Shield 03009.
 definePackAbilities({
   "x.my-hero.11.stance-constant": constant(
     gets("def", 1, YOUR_IDENTITY, { while: isHero() }),
-    gainsKeyword({ name: "retaliate", value: 1 }, YOUR_IDENTITY),
+    gainsKeyword({ name: "retaliate", value: 1 }, YOUR_IDENTITY, { while: isHero() }),
   ),
 });
 ```
 
+The card names the hero ("Night Thrasher"), so both parts hold only in hero form: give each one `{ while: isHero() }`.
 `constant(...)` takes every always-on part of the card. Stat bonuses to your attacks (`attacksGainKeywords`), rules
 (`rule({ kind: ... })`, `cannotMakeBasicAttacks`, `cannotFlip`) and traits (`gainsTrait`) are other parts.
 
@@ -251,8 +252,24 @@ definePackAbilities({
 
 `option(label, { when }, ...effects)`: `when` hides an option that cannot happen. `ifThen(predicate, then, otherwise?)`
 is "if X, then Y". Night Thrasher's Disaster (`x.night-thrasher-dh.03.disaster-constant`) chains `ifThen`s after a flip,
-and its Practice obligation (`x.night-thrasher-dh.12.obligation`) shows `chooseOne` with costs inside options. A
-"Then" in the printed text reads state after the first step (RRG 1.8 "'Then'", p. 44).
+and its Practice obligation (`x.night-thrasher-dh.12.obligation`) shows `chooseOne` with costs inside options.
+
+A printed "Then" is not an `ifThen`. The text after "then" resolves only if the text before it fully resolved (RRG 1.8
+"'Then'", p. 44): a required choice before it that found nothing to choose skips it. Write it with `andThen(...)`,
+which the engine skips when the step before did not fully resolve. `ifThen` only tests a state, so an `ifThen` in its
+place would run the second effect even after the first failed.
+
+```ts
+// "Discard a card from your hand. Then, draw 2 cards."
+// andThen: the draw happens only if the discard fully resolved (the engine logs `thenSkipped` when it did not).
+"x.my-hero.10.trade": heroAction(discardFromHand(1), andThen(draw(2))),
+
+// "Hero Action (attack): Deal 2 damage to an enemy. If Rook is in play, draw 1 card." has no "then": the draw is a
+// state test. (The printed "(attack)" makes it an attack; plain "Deal 2 damage" with no attack label is dealDamage.)
+"x.my-hero.11.strike": heroAction({ label: "attack" }, attackAnEnemy(2), ifThen(inPlay("Rook"), draw(1))),
+```
+
+A "then" that also tests a state is both: `andThen(ifThen(predicate, effect))`, as The Clockmaker below does.
 
 ### Per-player blanking, and "each player"
 

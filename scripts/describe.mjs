@@ -5,6 +5,7 @@
 //   npm run describe                         print the drafts and the list of TODOs
 //   npm run describe -- --json               the same as one JSON object (for a script or an assistant)
 //   npm run describe -- --write              write pack.json, CREDITS.md, PERMISSION.md and submission/<id>.yaml
+//                                            (nothing is written while a granted permission disagrees with its records)
 //
 // Fill the TODOs with flags instead of editing by hand:
 //   --creator "Name"  --permission-by "Name"  --permission-evidence "https://..."  --permission-date 2026-11-05
@@ -16,12 +17,14 @@
 // If a BluefireF5ran-style `mod.json` is in the repo root (or given with --mod), its fields fill what is blank:
 // author, template, version, permission {status, scope, date}, languages {base, <lang>: translator|"author"}, open.
 // Existing values in pack.json win over everything except a TODO. See docs/pack-metadata.md.
+import { execFileSync, spawnSync } from "node:child_process";
+import { createHash } from "node:crypto";
 import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
-import { execFileSync } from "node:child_process";
 import { join } from "node:path";
+import { usePack } from "./lib/pack-cards.mjs";
 
 const TODO = "TODO";
-const argv = process.argv.slice(2);
+const argv = usePack(process.argv.slice(2));
 const flags = new Map();
 const translators = {};
 for (let i = 0; i < argv.length; i++) {
@@ -114,7 +117,11 @@ if (!kind) {
 const sampleAuthor = "Marvel Champions Digital contributors";
 const creator = flag("creator") ?? (existing.authors?.[0] && existing.authors[0] !== sampleAuthor ? existing.authors[0] : undefined) ?? mod?.author;
 if (!creator) todo("authors: pass --creator \"Name\" (the person who made the cards)");
-const authors = creator ? [creator] : [`${TODO}: the creator's name`];
+// A pack can have several authors: keep the existing list, with --creator (if given) moved to the front.
+const existingAuthors = (existing.authors ?? []).filter((a) => a && a !== sampleAuthor && !isTodo(a));
+const authors = creator
+  ? [creator, ...existingAuthors.filter((a) => a !== creator)]
+  : [`${TODO}: the creator's name`];
 
 const name = existing.name && existing.name !== "Sample Sentinel" ? existing.name : (mod?.name ?? identities[0]?.name ?? existing.name ?? `${TODO}: pack name`);
 
@@ -142,26 +149,46 @@ if (pictureLangs.length > 0) {
 } else {
   todo("no card pictures: add cards/<lang>/<card code>.webp (see the README, Images) so the pack shows card faces");
 }
+// The languages pack.json will record: the drafted ones over the kept ones, with a text language equal to the base
+// dropped (not left over from before), or the kept ones as they are when there are no pictures. Permission coverage is
+// checked against exactly this object, so the manifest never declares a language the grant was not checked for.
+const manifestLanguages = languages ? { ...existing.languages, ...languages } : existing.languages;
+if (languages && !languages.text) delete manifestLanguages.text;
 
 // Pictures (the hero select picture) and alternate art.
 const pictures = existing.pictures ? structuredClone(existing.pictures) : {};
 if (identities[0]) {
   const art = files("art").find((f) => /^hero\./.test(f));
-  const ok = pictures.hero && Object.values(pictures.hero).every((p) => existsSync(p));
-  if (art && !ok) pictures.hero = { [identities[0].id]: `art/${art}` };
-  else if (!art && !ok) todo("pictures.hero: add art/hero.webp (the hero select picture) and map the identity code to it");
+  const mapped = Object.entries(pictures.hero ?? {});
+  if (mapped.length === 0) {
+    // No mapping yet: the one hero picture goes to the first identity.
+    if (art) pictures.hero = { [identities[0].id]: `art/${art}` };
+    else todo("pictures.hero: add art/hero.webp (the hero select picture) and map the identity code to it");
+  } else {
+    // An existing mapping is never replaced: a mapped file that is missing is reported for a fix by hand.
+    const missing = mapped.filter(([, p]) => !existsSync(p));
+    if (missing.length > 0)
+      todo(`pictures.hero: ${missing.map(([code, p]) => `${code} -> ${p}`).join(", ")} not found; add the file or fix the mapping`);
+  }
 }
-const altArt = {};
+// Alternate art: the existing mapping wins; a file under alt-art/<lang>/ that no mapping names is added by its name.
+const altArt = existing.altArt ? structuredClone(existing.altArt) : {};
 for (const lang of dirs("alt-art")) {
+  const mapped = new Set(Object.values(altArt[lang] ?? {}));
   for (const f of files(join("alt-art", lang)).filter((f) => f.endsWith(".webp")).sort()) {
-    (altArt[lang] ??= {})[f.replace(/\.webp$/, "")] = `alt-art/${lang}/${f}`;
+    const path = `alt-art/${lang}/${f}`;
+    const code = f.replace(/\.webp$/, "");
+    if (mapped.has(path) || altArt[lang]?.[code] !== undefined) continue;
+    (altArt[lang] ??= {})[code] = path;
   }
 }
 
 // Permission and credits.
 const modPerm = mod?.permission;
 const granted = modPerm?.status === "granted";
-const permissionBy = flag("permission-by") ?? existing.permission?.by ?? (granted ? mod?.author : undefined);
+// The grantor is never inferred from the author: they can be different people. Only the flag, an existing pack.json or
+// a grantor the mod.json names itself (`permission.by`).
+const permissionBy = flag("permission-by") ?? existing.permission?.by ?? modPerm?.by;
 const permissionDate = flag("permission-date") ?? existing.permission?.date ?? modPerm?.date;
 const permissionScope = flag("permission-scope") ?? existing.permission?.scope ?? modPerm?.scope;
 const permissionEvidence = flag("permission-evidence") ?? existing.permission?.evidence;
@@ -180,8 +207,22 @@ if (!permissionStatus) todo("permission.status: --permission-status granted once
 else if (permissionStatus !== "granted" && permissionStatus !== "pending") todo(`permission.status is "${permissionStatus}": use --permission-status granted or --permission-status pending`);
 else if (permissionStatus === "pending") todo(`permission.status is pending: do not submit this pack until it is granted${permissionNote ? ` (${permissionNote})` : ""}`);
 if (!permissionScope) todo('permission.scope: how far the permission goes, for example "inclusion" or "inclusion and translation" (--permission-scope)');
+/**
+ * Every language the pack ships: card pictures (cards/<lang>/), alternate art (altArt.<lang>) and the card records' text
+ * (languages.text, else the base language). Spanish pictures with English card text ship English too.
+ */
+const languagesShipped = (langs, alt) =>
+  [
+    ...new Set([
+      ...(langs?.available ?? []),
+      ...[langs?.text ?? langs?.base].filter(Boolean),
+      ...Object.keys(alt ?? {}).filter((l) => Object.keys(alt[l] ?? {}).length > 0),
+    ]),
+  ].sort();
+const shippedLanguages = languagesShipped(manifestLanguages, altArt);
+const uncoveredLanguages = permissionLanguages ? shippedLanguages.filter((l) => !permissionLanguages.includes(l)) : shippedLanguages;
 {
-  const shipped = languages?.available ?? [];
+  const shipped = shippedLanguages;
   if (!permissionLanguages) todo(`permission.languages: the languages the permission covers (--permission-languages ${shipped.join(",") || "en"}); a translation needs the creator's permission too`);
   else {
     const uncovered = shipped.filter((l) => !permissionLanguages.includes(l));
@@ -195,7 +236,10 @@ const templateCredit = flag("template-credit") ?? existing.templateCredit ?? mod
 const modTranslators = Object.fromEntries(Object.entries(mod?.languages ?? {}).filter(([l, w]) => l !== "base" && w !== "author" && /^[a-z]{2,3}$/.test(l)));
 const allTranslators = { ...modTranslators, ...(existing.translators ?? {}), ...translators };
 
+// Everything already in pack.json that this helper does not draft (tags, wave, unlock, cover, settings, achievements,
+// ...) is kept as it is: a pack.json may be curated by hand.
 const packJson = {
+  ...existing,
   id,
   version,
   kind,
@@ -204,7 +248,7 @@ const packJson = {
   description,
   license: "Fan-made, non-commercial; see CREDITS.md",
   requires: existing.requires ?? { app: flag("app") ?? ">=0.1.0", packs: [] },
-  ...(languages ? { languages } : {}),
+  ...(manifestLanguages ? { languages: manifestLanguages } : {}),
   ...(Object.keys(pictures).length ? { pictures } : {}),
   ...(Object.keys(altArt).length ? { altArt } : {}),
   ...(permissionBy
@@ -246,9 +290,14 @@ const credits = [
 const permissionLines = [
   "# Permission",
   "",
-  permissionBy
-    ? `${permissionBy} gives permission for ${name} to be distributed through the mod store.`
-    : `${TODO}: who gives permission for ${name} to be distributed through the mod store.`,
+  // Affirmative only for a recorded grant: pending or unknown permission is never worded as given.
+  !permissionBy
+    ? `${TODO}: who gives permission for ${name} to be distributed through the mod store.`
+    : permissionStatus === "granted"
+      ? `${permissionBy} gives permission for ${name} to be distributed through the mod store.`
+      : permissionStatus === "pending"
+        ? `Permission from ${permissionBy} for ${name} to be distributed through the mod store is pending: the pack is not submitted until it is granted.`
+        : `${TODO}: whether ${permissionBy} has given permission for ${name} to be distributed through the mod store (--permission-status granted | pending).`,
   "",
   `- Status: ${permissionStatus ?? `${TODO}: granted | pending`}`,
   `- Scope: ${permissionScope ?? `${TODO}: for example "inclusion" or "inclusion and translation"`}`,
@@ -259,6 +308,48 @@ const permissionLines = [
   "",
 ];
 const permission = permissionLines.join("\n");
+
+/**
+ * How a PERMISSION.md text disagrees with this grant: each field is read from its own line and compared whole (status
+ * granted, the grantor's sentence, scope, date, evidence, and languages that cover every language the pack ships).
+ * Empty when the file records exactly this grant.
+ */
+const permissionFileConflicts = (text) => {
+  const field = (label) => new RegExp(`^- ${label}:[ \\t]*(.*?)[ \\t]*$`, "m").exec(text)?.[1];
+  const norm = (v) => v?.replace(/\s+/g, " ").trim();
+  const conflicts = [];
+  if (text.includes(TODO)) conflicts.push("it still has TODOs");
+  if (field("Status") !== "granted") conflicts.push(`status is ${field("Status") ?? "missing"}, not granted`);
+  // The whole grant sentence: this grantor, for this pack, through the mod store.
+  const grant = /^(.+?) gives permission for (.+?) to be distributed through the mod store\.\s*$/m.exec(text);
+  if (norm(grant?.[1]) !== norm(permissionBy)) conflicts.push(`the grantor is ${grant?.[1] ?? "missing"}, not ${permissionBy}`);
+  if (norm(grant?.[2]) !== norm(name)) conflicts.push(`the grant is for ${grant?.[2] ?? "no pack"}, not ${name}`);
+  for (const [label, want] of [
+    ["Scope", permissionScope],
+    ["Date", permissionDate],
+    ["Via", permissionEvidence],
+  ])
+    if (norm(field(label)) !== norm(want)) conflicts.push(`${label} is ${field(label) ?? "missing"}, not ${want}`);
+  const recorded = (field("Languages") ?? "").split(/[\s,]+/).filter(Boolean);
+  // The file must record every language the grant claims (pack.json) and every language the pack ships.
+  const claimed = [...new Set([...(permissionLanguages ?? []), ...shippedLanguages])];
+  const notRecorded = claimed.filter((l) => !recorded.includes(l));
+  if (recorded.length === 0) conflicts.push("Languages is missing");
+  else if (notRecorded.length > 0)
+    conflicts.push(`Languages does not cover ${notRecorded.join(", ")}, which the grant claims or the pack ships`);
+  return conflicts;
+};
+
+/** What the entry still lacks: it is written only for a recorded grant covering every language the pack ships. */
+const entryMissing = [
+  ...(permissionStatus === "granted" ? [] : ["permission status granted"]),
+  ...(permissionBy ? [] : ["the grantor (--permission-by)"]),
+  ...(permissionDate ? [] : ["the date (--permission-date)"]),
+  ...(permissionEvidence ? [] : ["the evidence (--permission-evidence)"]),
+  ...(permissionScope ? [] : ["the scope (--permission-scope)"]),
+  ...(permissionLanguages ? [] : ["the languages (--permission-languages)"]),
+  ...(permissionLanguages && uncoveredLanguages.length > 0 ? [`permission for ${uncoveredLanguages.join(", ")}`] : []),
+];
 
 // ---- Registry submission -------------------------------------------------------------------------------------------
 const remote = git("remote", "get-url", "origin")
@@ -277,8 +368,13 @@ const registry = [
   `creator: ${creator ? yamlScalar(creator) : `${TODO}: creator`}`,
   "permission:",
   `  by: ${permissionBy ? yamlScalar(permissionBy) : `${TODO}: who granted permission`}`,
-  `  evidence: ${permissionEvidence ? yamlScalar(permissionEvidence) : `${TODO}: a link to where permission was given`}`,
-  `  date: ${permissionDate ?? `${TODO}: YYYY-MM-DD`}`,
+  // Evidence is only cited once the permission is recorded as granted; until then the field stays a TODO.
+  `  evidence: ${
+    permissionEvidence && permissionStatus === "granted"
+      ? yamlScalar(permissionEvidence)
+      : `${TODO}: permission evidence (--permission-evidence) and --permission-status granted`
+  }`,
+  `  date: ${permissionDate ? yamlScalar(permissionDate) : `${TODO}: YYYY-MM-DD`}`,
   `tags: [${kind}]`,
   ...(flag("summary") ? [`summary: ${yamlScalar(flag("summary"))}`] : []),
   "",
@@ -307,19 +403,100 @@ if (flags.get("json")) {
   for (const t of todos) console.log(`- ${t}`);
 }
 
+/** sha256 of the template's own sample CREDITS.md and PERMISSION.md (Sample Sentinel), line ends normalized, trimmed. */
+const SAMPLE_FILES = new Set([
+  "22b2ae139f943822fa98ed1ea857d58149750c828ef1f5df3d57a4ab51f82d3f",
+  "8f027bd807c12f53df5ecebcdf312ee6f34ebb916cb78ed609666ab5c9f91587",
+]);
+
+/** Text with its line endings and trailing space normalized, to compare a file with its committed copy. */
+const norm = (text) => text?.replace(/\r\n/g, "\n").replace(/[ \t]+$/gm, "").trim();
+/** The given files as last committed (HEAD), or undefined where any is missing or git fails. */
+const committedCopy = (paths) => {
+  const files = paths.map((path) => {
+    const out = spawnSync("git", ["show", `HEAD:./${path}`], { encoding: "utf8" });
+    return out.status === 0 ? out.stdout : undefined;
+  });
+  return files.every((f) => f !== undefined) ? files : undefined;
+};
 if (flags.get("write")) {
   const force = flags.get("force") === true;
-  const placeholder = (path) =>
-    !existsSync(path) || force || /TODO|sample pack|Sample Sentinel/.test(readFileSync(path, "utf8"));
-  if (result.files["pack.json"].includes(TODO)) {
-    console.error("not writing pack.json: it would contain a TODO placeholder. Pass --creator \"Name\" (and --name via pack.json) first.");
-    process.exitCode = 2;
-  } else writeFileSync("pack.json", result.files["pack.json"]);
-  for (const path of ["CREDITS.md", "PERMISSION.md"]) {
-    if (placeholder(path)) writeFileSync(path, result.files[path]);
-    else console.error(`kept your ${path} (it has no TODO or sample text; pass --force to replace it)`);
+  // Replace a file only when nothing written by hand would be lost: it is missing, --force, the sample's text, or a
+  // draft with TODOs whose every other line is still in the new draft.
+  const placeholder = (path) => {
+    if (!existsSync(path) || force) return true;
+    const text = readFileSync(path, "utf8");
+    if (SAMPLE_FILES.has(createHash("sha256").update(text.replace(/\r\n/g, "\n").trim()).digest("hex"))) return true;
+    if (!text.includes(TODO)) return false;
+    const draft = result.files[path];
+    return text
+      .split(/\r?\n/)
+      .filter((line) => line.trim() !== "" && !line.includes(TODO))
+      .every((line) => draft.includes(line));
+  };
+  // A granted permission must agree everywhere it is recorded before anything is written: pack.json (the draft) and
+  // PERMISSION.md (new or kept). Checked when the grant is new or changed, or the pack ships a language it does not
+  // cover; an unchanged grant is checked below.
+  const resultingPermission = placeholder("PERMISSION.md") ? result.files["PERMISSION.md"] : readFileSync("PERMISSION.md", "utf8");
+  const facts = (p) => (p ? JSON.stringify([p.status, p.by, p.date, p.evidence, p.scope, [...(p.languages ?? [])].sort()]) : "");
+  const grantChanged = facts(existing.permission) !== facts(packJson.permission);
+  const conflicts = [];
+  // A language shipped now that the last pack.json did not list (a new translation) is rechecked too.
+  const shippedBefore = languagesShipped(existing.languages, existing.altArt);
+  const languagesChanged = shippedLanguages.some((l) => !shippedBefore.includes(l));
+  if (permissionStatus === "granted" && (grantChanged || languagesChanged || uncoveredLanguages.length > 0)) {
+    if (entryMissing.length > 0) conflicts.push(`the permission record lacks ${entryMissing.join("; ")}`);
+    const fileConflicts = permissionFileConflicts(resultingPermission);
+    if (fileConflicts.length > 0) conflicts.push(`PERMISSION.md does not record this grant (${fileConflicts.join("; ")}); update it (or pass --force)`);
+  } else if (permissionStatus === "granted") {
+    // An unchanged grant: PERMISSION.md is still checked on every write, so a deleted, withdrawn or edited record is
+    // never carried forward silently. A record in the generated form is checked field by field, like a new grant. A
+    // record in your own words cannot be checked that way, so it is kept only while it and pack.json's permission are
+    // exactly as last committed. Anything else needs --accept-permission, given after reading the record against the
+    // grant (or --force, to regenerate PERMISSION.md).
+    const accept = flags.get("accept-permission") === true;
+    if (!existsSync("PERMISSION.md") && !force)
+      conflicts.push("PERMISSION.md is missing; restore it (or pass --force to regenerate it from pack.json's grant)");
+    else {
+      const status = /^- Status:\s*(.*)$/m.exec(resultingPermission)?.[1]?.trim();
+      if (status !== undefined ? !/^granted\b/i.test(status) : /\b(pending|withdrawn|revoked|no longer)\b/i.test(resultingPermission))
+        conflicts.push(`PERMISSION.md records the grant as ${status ?? "pending or withdrawn"}, but pack.json records it as given; reconcile them`);
+      else if (permissionFileConflicts(resultingPermission).length > 0 && !accept) {
+        const committed = committedCopy(["PERMISSION.md", "pack.json"]);
+        const same =
+          committed !== undefined &&
+          norm(committed[0]) === norm(resultingPermission) &&
+          facts(JSON.parse(committed[1]).permission) === facts(packJson.permission);
+        if (!same)
+          conflicts.push(
+            "PERMISSION.md records the grant in its own words, and it is not the copy last committed; check that it names " +
+              "this grantor, pack, scope, date, evidence and languages, then pass --accept-permission (or pass --force to " +
+              "regenerate PERMISSION.md from pack.json's grant)",
+          );
+      }
+    }
   }
-  mkdirSync("submission", { recursive: true });
-  writeFileSync(`submission/${id}.yaml`, registry);
-  console.error(`wrote pack.json, CREDITS.md, PERMISSION.md and submission/${id}.yaml; ${todos.length} TODO(s) remain`);
+  if (permissionStatus !== "granted" && existing.permission?.status === "granted") {
+    // A grant withdrawn or reopened (now pending or unknown): a PERMISSION.md that still asserts it must be reconciled.
+    if (/^- Status: granted\s*$/m.test(resultingPermission) || / gives permission for /.test(resultingPermission))
+      conflicts.push(`PERMISSION.md still records the grant as given, but the status is now ${permissionStatus ?? "unknown"}; update it (or pass --force)`);
+  }
+  if (conflicts.length > 0) {
+    // Nothing is written: a manifest claiming a grant that its evidence does not record would mislead the review.
+    console.error(`nothing written: ${conflicts.join("; ")}`);
+    process.exitCode = 2;
+  } else {
+    if (result.files["pack.json"].includes(TODO)) {
+      console.error("not writing pack.json: it would contain a TODO placeholder. Pass --creator \"Name\" (and --name via pack.json) first.");
+      process.exitCode = 2;
+    } else writeFileSync("pack.json", result.files["pack.json"]);
+    for (const path of ["CREDITS.md", "PERMISSION.md"]) {
+      if (placeholder(path)) writeFileSync(path, result.files[path]);
+      else console.error(`kept your ${path} (it has lines written by hand; fill its TODOs there, or pass --force to replace it)`);
+    }
+    // A draft: git-ignored, and the submit-pack skill writes the final file once the pack is tagged and released.
+    mkdirSync("submission", { recursive: true });
+    writeFileSync(`submission/${id}.yaml`, registry);
+    console.error(`wrote pack.json, CREDITS.md, PERMISSION.md and the draft submission/${id}.yaml; ${todos.length} TODO(s) remain`);
+  }
 }

@@ -32,12 +32,17 @@ property of Fantasy Flight Games and Marvel. Only work on content the creator ma
    right is worse than an unwritten one. Record the author's answer as a comment in the script.
 5. **Cite the precedent.** Every script starts from a base-game card that does the same thing and says so in a comment
    (`// Modeled on Swinging Web Kick (01005): ...`). Find it with the find-precedent skill. Copy the shape, then
-   re-read your card's text against the result.
-6. **Targets and choices belong to the player.** Model them as explicit DSL choices (`anEnemy("foe")`, `chooseOne`).
-7. **Do not edit printed card text to fit a script.** If the text and the script disagree, the text wins; fix the script.
-8. **Keywords are card data** (`keywords` in the card JSON), not scripts. Scripts only read or grant them.
-9. **Never invent permission, credits or evidence.** Ask the creator. Packs without permission are never approved.
-10. Do not hand-edit `files`, `totalBytes` or `requires.dslFeatures` in `pack.json`; the build writes them.
+   re-read your card's text against the result. A precedent is a shape, not an authority: a difference from it
+   must come from your card's text, or from the Rules Reference, an erratum or a ruling (cite it), never from
+   copying a precedent the engine gets wrong.
+6. **A pass is not proof.** A smoke game only shows a script loads and plays. Check each ability against its
+   precedent's engine test (trigger, cost, target, amount, the negative cases), and report every card the games
+   never reached (`[untested]` from the validate-and-fix skill) as unverified, never as passing.
+7. **Targets and choices belong to the player.** Model them as explicit DSL choices (`anEnemy("foe")`, `chooseOne`).
+8. **Do not edit printed card text to fit a script.** If the text and the script disagree, the text wins; fix the script.
+9. **Keywords are card data** (`keywords` in the card JSON), not scripts. Scripts only read or grant them.
+10. **Never invent permission, credits or evidence.** Ask the creator. Packs without permission are never approved.
+11. Do not hand-edit `files`, `totalBytes` or `requires.dslFeatures` in `pack.json`; the build writes them.
 
 ## The authoring loop
 
@@ -48,7 +53,7 @@ card pictures / card text / a community mod.json
 cards/<code>.json   -->  abilities/index.ts  (script-card + find-precedent)
         |
         v
-npm run validate  ->  npm run typecheck  ->  npm test        (validate-and-fix runs all three, compactly)
+npm run validate (type-checks too)  ->  npm test            (validate-and-fix runs both, compactly)
         |
         v
 describe-pack  ->  pack.json, CREDITS.md, PERMISSION.md, permission block (the creator's facts, never invented)
@@ -62,8 +67,9 @@ submit-pack  ->  submission/<id>.yaml  ->  (the creator says go)  ->  registry p
 
 1. Get card JSON into `cards/` (write it, import it, or transcribe it from pictures). SUBMITTING.md step 4.
 2. Script each ability in `abilities/index.ts`.
-3. `npm run validate`, `npm run typecheck`, `npm test`, `npm run build`. Fix until all pass. An unscripted ability is
-   a failure. Step 5.
+3. `npm run validate`, `npm test`, `npm run build`. Fix until all pass. An unscripted ability is a failure, and a
+   card no game reached is unverified. Before tagging, the validate-and-fix skill with `--publish` checks what the
+   registry checks. Step 5.
 4. Draft the metadata (`npm run describe`) and ask the creator for the facts it lists, including the permission:
    status, who, date, evidence, scope and languages. Steps 6 and 7.
 5. The creator pushes, waits for green CI and tags `v<version>`; CI's release job attaches the zip. Step 8. Run these
@@ -90,8 +96,7 @@ Commands (from the repo root):
 | Command                       | What it does                                                                     |
 | ----------------------------- | -------------------------------------------------------------------------------- |
 | `npm run init-pack -- --id my-hero --name "My Hero" --author "Name"` | Turns the sample pack into yours (first run only). |
-| `npm run validate`            | Schema, card codes, abilities, files, credits (`mc-pack validate .`).             |
-| `npm run typecheck`           | Type-checks the ability scripts (`tsc --noEmit`).                                 |
+| `npm run validate`            | Schema, card codes, abilities, files, credits; type-checks the scripts (`mc-pack validate .`). |
 | `npm test`                    | Plays headless games with your decks and scenarios (`mc-pack test .`).            |
 | `npm run build`               | Builds the pack zip into `build/` and prints the app version it needs.            |
 | `npm run describe`            | Drafts `pack.json`, `CREDITS.md`, `PERMISSION.md` and the registry file; lists TODOs. |
@@ -106,11 +111,11 @@ output when a script summarizes it. Each skill's `SKILL.md` says exactly when to
 | Skill (`.agents/skills/<name>/`) | Script runs                                                    | You do after                                                  |
 | ------------------------------- | -------------------------------------------------------------- | ------------------------------------------------------------- |
 | `import-pack`                   | `mc-pack import-marvelcdb`, then validate; lists unscripted ids with card text | Script only the listed abilities; ask the creator the open items |
-| `transcribe-cards`              | Lists pictures with no record; writes draft stubs (code, number, name) | Read each picture, fill its draft, ask about unclear fields |
-| `find-precedent`                | Searches the game's card text and script index; prints top matches with file:line | Read one script, copy its shape, cite it                  |
-| `script-card`                   | Lists unscripted abilities with card text and a suggested builder | Write each script from a precedent; report gaps            |
-| `validate-and-fix`              | Runs validate + typecheck + test; prints one compact issue list with hints | Fix mechanical issues; report DSL gaps and author questions |
-| `describe-pack`                 | `npm run describe --json`; prints facts and TODOs               | Ask the creator for the TODO facts, rerun with flags, proofread |
+| `transcribe-cards`              | Lists pictures with no record; writes draft stubs (code, number, name); refuses unnumbered, clashing or revised pictures | Read each picture, fill its draft, ask about unclear fields |
+| `find-precedent`                | Searches the game's card text and scripts at the pinned SDK's release; prints its source and top matches with file:line | Read one script, copy its shape, cite it |
+| `script-card`                   | Lists unscripted abilities with card text and a suggested builder (`--review`: scripted ones to check) | Write or correct each script from a precedent; report gaps |
+| `validate-and-fix`              | Runs validate (with its typecheck) and test; one compact issue list with hints and `[untested]` cards; `--publish` adds the registry preflight and build | Fix mechanical issues; report DSL gaps, author questions and unverified cards |
+| `describe-pack`                 | `npm run describe -- --json`; prints facts and TODOs; writes nothing while a grant disagrees with PERMISSION.md | Ask the creator for the TODO facts, rerun with flags, proofread |
 | `submit-pack`                   | Checks permission, TODOs, tag, release zip, build; writes `submission/<id>.yaml` | Tell the creator what only they can do; with their go-ahead, open the registry pull request |
 
 ## Subagents (`.agents/agents/`)
@@ -139,7 +144,7 @@ Small and focused. Use them proactively; each one starts with the matching skill
 | `docs/dsl-reference.md`      | The DSL builders by group with examples. `docs/dsl-reference-generated.md` is the complete, generated list. |
 | `docs/recipes.md`            | Common card text to script, each citing the base card it comes from.                           |
 | `docs/finding-a-precedent.md`| Where base-game scripts are and how to search them.                                            |
-| `docs/validation-errors.md`  | Every message `validate`, `typecheck` and `test` print, and the fix.                           |
+| `docs/validation-errors.md`  | Every message `validate` and `test` print, and the fix.                                        |
 | `docs/pack-metadata.md`      | `pack.json`, credits, permission, the registry file, and the `mod.json` mapping.               |
 | `SAMPLE.md`                  | The sample hero: one card of each kind with the base card each script copies.                  |
 | `SUBMITTING.md`              | The step-by-step guide from template to Mod Store, with a checklist and troubleshooting.       |

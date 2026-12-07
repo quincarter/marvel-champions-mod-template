@@ -28,6 +28,7 @@ ask for it instead of inventing it.
   item: list each in your report.
 - Do not submit a pack whose permission is not granted.
 - The version in `pack.json` must match the tag the creator will push (`v<version>`); the submit-pack skill checks it.
+- A change to a pack already published raises `version` in `pack.json`: published versions are immutable.
 
 Return: the files written, the remaining TODOs, and the questions you still need answered.
 '''

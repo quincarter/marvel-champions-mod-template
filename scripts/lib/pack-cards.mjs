@@ -1,8 +1,30 @@
-// Shared helpers for the skills' scripts (.agents/skills/*/scripts): read the pack's cards, map each ability id to the
-// card text it implements, list the ids already scripted, and run mc-pack. Plain Node, no dependencies.
+// Shared helpers for the skills' scripts (.agents/skills/*/scripts): find the pack (this repo's root), read the pack's
+// cards, map each ability id to the card text it implements, list the ids already scripted, and run mc-pack.
+// Plain Node, no dependencies.
+//
+// The mods registry (quincarter/marvel-champions-mods) keeps a copy of this kit for the packs it keeps as folders
+// (packs/<id>/, `--pack <id>`). Here the repo is one pack, so every script works at the repo root.
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { spawnSync } from "node:child_process";
 import { join } from "node:path";
+import { fileURLToPath } from "node:url";
+
+/** The repo's root folder, the pack (this file is scripts/lib/pack-cards.mjs). */
+export const REPO_ROOT = fileURLToPath(new URL("../..", import.meta.url));
+
+/**
+ * Makes the pack folder the current folder and returns the arguments. The pack is the repo root; MC_PACK_DIR names
+ * another folder (tests use it, on a copy of the pack). Exits 2 when the folder holds no pack.json.
+ */
+export function usePack(argv) {
+  const dir = process.env.MC_PACK_DIR || REPO_ROOT;
+  if (!existsSync(join(dir, "pack.json"))) {
+    console.error(`${dir} is not a pack folder (no pack.json)`);
+    process.exit(2);
+  }
+  process.chdir(dir);
+  return [...argv];
+}
 
 export const readJson = (path) => JSON.parse(readFileSync(path, "utf8"));
 
@@ -48,22 +70,41 @@ export function abilityIndex(cards) {
 export function scriptedIds(root = ".") {
   const path = join(root, "abilities", "index.ts");
   if (!existsSync(path)) return new Set();
-  const text = readFileSync(path, "utf8");
-  return new Set([...text.matchAll(/^\s*"(x\.[a-z0-9-]+\.\d+[a-z]?\.[a-z0-9-]+)"\s*:/gm)].map((m) => m[1]));
+  // Comments never count (a TODO block names ids too); then any quoted key, plain or computed: "x", 'x', `x`, ["x"].
+  const text = readFileSync(path, "utf8").replace(/\/\*[\s\S]*?\*\//g, "").replace(/^\s*\/\/.*$/gm, "");
+  const id = String.raw`x\.[a-z0-9-]+\.\d+[a-z]?\.[a-z0-9-]+`;
+  const key = new RegExp(String.raw`(?:^|[{,\s])\[?\s*(["'\x60])(${id})\1\s*\]?\s*(?::|\()`, "gm");
+  return new Set([...text.matchAll(key)].map((m) => m[2]));
 }
 
 /**
- * Runs an installed tool (`mc-pack` from the SDK, or `tsc`) with the current Node, with no shell and no npx, so it works
+ * The scripted ability ids as the SDK sees them: every ability the cards list, minus the ones `mc-pack validate` reports
+ * unscripted (validate loads abilities/index.ts itself, so any valid way of writing a key counts). Falls back to
+ * scriptedIds() with `exact: false` when validate did not run to its result line (for example a load failure).
+ */
+export function scriptedIdsFromSdk(index) {
+  const validated = run("mc-pack", ["validate", "."]);
+  const output = `${validated.stdout}\n${validated.stderr}`;
+  const { unscripted, summary } = parseValidate(output);
+  if (!summary) return { ids: scriptedIds(), exact: false };
+  const missing = new Set(unscripted.map(unscriptedId).filter(Boolean));
+  return { ids: new Set([...index.keys()].filter((id) => !missing.has(id))), exact: true };
+}
+
+/**
+ * Runs the repo's installed `mc-pack` (the SDK package.json pins) with the current Node, with no shell and no npx, so it works
  * the same on every OS; returns { status, stdout, stderr }.
  */
 export function run(bin, args, options = {}) {
-  const sdk = join("node_modules", "@champions-digital-game", "mod-sdk");
+  const sdk = join(REPO_ROOT, "node_modules", "@champions-digital-game", "mod-sdk");
   let entry;
   if (bin === "mc-pack") {
     const pkg = existsSync(join(sdk, "package.json")) ? readJson(join(sdk, "package.json")) : undefined;
     const rel = typeof pkg?.bin === "string" ? pkg.bin : pkg?.bin?.["mc-pack"];
     entry = rel ? join(sdk, rel) : undefined;
-  } else if (bin === "tsc") entry = join("node_modules", "typescript", "bin", "tsc");
+    // Tests only: a stand-in CLI, to check which steps run a pack's code at all.
+    if (process.env.MC_PACK_CLI) entry = process.env.MC_PACK_CLI;
+  }
   if (!entry || !existsSync(entry)) {
     return { status: 1, stdout: "", stderr: `${bin} is not installed: run \`npm install\` first` };
   }

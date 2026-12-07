@@ -17,8 +17,11 @@ node .agents/skills/find-precedent/scripts/find.mjs "deal damage to each hero" [
 node .agents/skills/find-precedent/scripts/find.mjs --builder forcedInterrupt --limit 5
 ```
 
-First use makes a sparse clone of the game repo into `.cache/game-repo` (git and network; about 60 MB) and builds a
-cached index. To use an existing clone: `--repo <path>` or `MC_GAME_REPO=<path>`. `--refresh` rebuilds the index.
+First use makes a sparse clone of the game repo at the release of the SDK this repo pins (tag `v<version>`) into
+`.cache/game-repo-v<version>` (git and network; about 60 MB) and builds a cached index, so every precedent is one the
+pinned SDK can run. To use an existing clone: `--repo <path>` or `MC_GAME_REPO=<path>`; one that is not at that tag is
+used with a warning (its scripts may use builders the pinned SDK lacks). `--refresh` rebuilds the index. The first
+line of the output, `source: ...`, says which clone and revision the results come from.
 
 It prints the best matches: card code, name, type, printed text, and `script: <ability id> -> <file>:<line>`.
 "no script found" means the card is data only, a reprint, or covered by an engine rule.
@@ -26,7 +29,7 @@ It prints the best matches: card code, name, type, printed text, and `script: <a
 ## 2. What you do after
 
 1. Pick the match whose text is closest (same timing word, same effect, same targets). Prefer Core Set and older cards.
-2. Open the script at the printed `file:line` (the game repo clone is under `.cache/game-repo`) and read the ability
+2. Open the script at the printed `file:line` (the game repo clone is under `.cache/game-repo-v<version>`) and read the ability
    and the lines around it. Read the card's neighbor tests (`*.test.ts` beside it) if the behavior is unclear.
 3. Write your script with the same shape, changing amounts, targets and names to your card's text. Re-read your
    card's printed text against the result: a close but different precedent is how a wrong script gets in.

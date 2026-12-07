@@ -134,11 +134,10 @@ builder can express a card's text, the game's engine lacks that mechanic: leave 
 
 ## 5. Check the pack
 
-Run these as you work, and all four before every release:
+Run these as you work, and all three before every release:
 
 ```bash
-npm run validate     # schema, card codes, abilities, files, credits, engine features used
-npm run typecheck    # your ability scripts
+npm run validate     # schema, card codes, abilities (type-checked), files, credits, engine features used
 npm test             # plays headless games with your precon (or your scenario)
 npm run build        # builds build/<pack-id>-<version>.zip and prints the oldest game version it needs
 ```
@@ -228,13 +227,13 @@ git commit -m "Metadata and permission"
    git push
    ```
 
-   Open your repo's **Actions** tab. The **Pack** workflow's **check** job runs `validate`, `typecheck` and `test`
+   Open your repo's **Actions** tab. The **Pack** workflow's **check** job runs `validate` (which type-checks `abilities/`) and `test`
    with `npm ci`, and **Workflow safety** checks the workflow file itself. Both must be green. Fix any failure
    ([Troubleshooting](#troubleshooting)) and push again.
 
 2. Go through this checklist:
 
-   - [ ] `npm run validate`, `npm run typecheck`, `npm test` and `npm run build` pass locally.
+   - [ ] `npm run validate`, `npm test` and `npm run build` pass locally.
    - [ ] `npx mc-pack validate . --publish` passes.
    - [ ] `package-lock.json` is committed.
    - [ ] `pack.json` has no `TODO`; `CREDITS.md` and `PERMISSION.md` have no `TODO` line.
@@ -419,7 +418,7 @@ for what is left. Use them in this order:
 | ---- | ---------------------------------------- | -------------------------------------------------------------------------------------------------- |
 | 4    | `import-pack` or `transcribe-cards`      | Imports a MarvelCDB-format folder, or turns card pictures into card records.                       |
 | 4    | `find-precedent`, then `script-card`     | Finds the base-game card that does the same thing, then scripts each unscripted ability from it.   |
-| 5    | `validate-and-fix`                       | Runs validate, typecheck and test; fixes the mechanical problems; reports DSL gaps and questions. |
+| 5    | `validate-and-fix`                       | Runs validate (with its typecheck) and test; fixes the mechanical problems; reports DSL gaps and questions. |
 | 6–7  | `describe-pack`                          | Drafts the metadata and asks you for the facts it can't know, including the permission evidence.   |
 | 8–9  | `submit-pack`                            | Checks the pack is ready, writes the registry file, and opens the registry pull request once you say so. |
 

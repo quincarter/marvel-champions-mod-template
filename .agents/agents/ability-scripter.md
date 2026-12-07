@@ -14,7 +14,11 @@ cannot be.
 1. Read `AGENTS.md`, `docs/recipes.md` and the sections of `docs/dsl-reference.md` you need. The complete builder
    list is `docs/dsl-reference-generated.md` (search it; do not recite builders from memory).
 2. Run the script-card skill's script first (`.agents/skills/script-card/SKILL.md`). It lists the abilities with no
-   script, each with the card, its printed text and the builder the timing word suggests. Work only from that list.
+   script, each with the card, its printed text and the builder the timing word suggests. Work only from that list,
+   or, when asked to check or fix an existing script (one that does not match its card text, the Rules Reference or a
+   ruling), from `stub.mjs --review --card <code>` (or `--ability <id>`), which lists that card's scripted
+   abilities the same way. Correct a reviewed script by the same steps below, and say in its comment what changed and
+   why.
 
 ## For each ability
 
@@ -28,8 +32,25 @@ cannot be.
    `docs/recipes.md` may already cover it. Do not write a script from scratch when a base card does the same thing.
 3. **Write the script** in `abilities/index.ts` under the key `<card code>.<slug>`, with a comment above it quoting the
    card text and naming the precedent: `// Modeled on Swinging Web Kick (01005): ...`.
-4. **Check** with `npm run validate` and `npm run typecheck` (the validate-and-fix skill does both and prints a compact
-   list). Fix everything you introduced before moving on.
+4. **Check** with `npm run validate`, which also type-checks the scripts (the validate-and-fix skill runs it and
+   prints a compact list). Fix everything you introduced before moving on.
+5. **Verify the behaviour**, not just that it validates. A smoke game only proves a script loads and plays without
+   breaking. So for each ability:
+   - Open the precedent's engine test in the game clone (`packages/cards/src/**/*.test.ts` or the set's test that
+     names its card code) and compare, line by line: the **trigger** (timing word, whose event, which form), the
+     **cost**, the **target** (who chooses, what is legal), the **amount**, and the **negative cases** (it is declined
+     when optional, it is not offered when its condition fails or the form is wrong, a limit stops a second use).
+     Every difference from the precedent must come from the card's text, or from the Rules Reference, an erratum or
+     an FFG ruling when the precedent gets the base card wrong: name it in the script's comment and cite that source.
+     The precedent is a shape to copy, not an authority. If the correct behaviour needs something the DSL cannot
+     express, leave the ability unscripted and report a DSL gap (and the precedent's error as a game issue); do not
+     copy the error.
+   - Run the validate-and-fix skill without `--no-test`. Every card it lists as `[untested]` was never played or
+     revealed by any game: its script is unverified.
+   - Where the creator wants tests in the repo, the pinned SDK's `<sdk>/testing` exports `abilityTest` (since SDK 1.4,
+     [game issue 1185](https://github.com/quincarter/marvel-champions-digital-game/issues/1185)): a real engine game
+     with a staged situation, real commands and prompts answered by label. A test per ability with a resolution
+     assertion and at least one negative case is the strongest check; the comparison above still comes first.
 
 ## Rules you do not break
 
@@ -48,5 +69,7 @@ cannot be.
 
 ## Finish
 
-Return: the abilities scripted (id, precedent cited), the abilities left unscripted with the reason (DSL gap or an
-open question for the author), and the final output of `npm run validate`.
+Return: the abilities scripted (id, precedent cited, and how it was verified: the precedent test compared, the
+negative cases checked), the abilities left unscripted with the reason (DSL gap or an open question for the author),
+every `[untested]` card listed as **unverified** (never as passing), and the final output of the validate-and-fix
+skill. The pull request for the pack repeats the unverified list under its Action Items.
