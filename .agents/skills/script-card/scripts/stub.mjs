@@ -3,15 +3,24 @@
 // builder the timing word suggests, so the assistant starts from the card text and a likely shape, not a blank file.
 //
 //   node .agents/skills/script-card/scripts/stub.mjs [--card <code>] [--write]
+//   node .agents/skills/script-card/scripts/stub.mjs --review (--card <code> | --ability <id>)
 //
 // --card limits the list to one card. --write adds a TODO comment block per unscripted ability to abilities/index.ts
 // (comments only, never code: an unfinished script must not look finished). Rerunning does not duplicate them.
+// --review lists the named card's (or ability's) abilities that already have a script, with the same text and shape,
+// to check and correct one that does not match its card text or a ruling. --write never touches a reviewed ability.
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
-import { abilityIndex, clip, readCards, scriptedIds } from "../../../../scripts/lib/pack-cards.mjs";
+import { abilityIndex, clip, readCards, scriptedIdsFromSdk, usePack } from "../../../../scripts/lib/pack-cards.mjs";
 
-const argv = process.argv.slice(2);
+const argv = usePack(process.argv.slice(2));
 const only = argv.includes("--card") ? argv[argv.indexOf("--card") + 1] : undefined;
 const write = argv.includes("--write");
+const review = argv.includes("--review");
+const ability = argv.includes("--ability") ? argv[argv.indexOf("--ability") + 1] : undefined;
+if (review && !only && !ability) {
+  console.error("--review needs --card <code> or --ability <id>: name the scripts to check.");
+  process.exit(2);
+}
 
 // Printed timing words -> the builder and the event wording that goes with it.
 const SHAPES = [
@@ -62,29 +71,45 @@ function describe(line) {
 
 const cards = readCards();
 const index = abilityIndex(cards);
-const done = scriptedIds();
-let todo = [...index.entries()].filter(([id]) => !done.has(id));
-if (only) todo = todo.filter(([, info]) => info.card === only);
+// Which abilities have a script, as the SDK loads them (validate), so any valid way of writing a key counts.
+const { ids: done, exact } = scriptedIdsFromSdk(index);
+if (!exact)
+  console.error("Note: validate did not finish, so scripts were found by reading abilities/index.ts; fix validate's errors for an exact list.");
+let todo = [...index.entries()].filter(([id]) => (review ? done.has(id) : !done.has(id)));
+// --card names a record (`01a`) or one face of it (`01b`, an alter-ego): a face's abilities are keyed by its own code.
+const ofCard = (id, info) => info.card === only || id.startsWith(`${only}.`);
+if (only && ![...index].some(([id, info]) => ofCard(id, info))) {
+  console.error(`${only} is not a card or card face in this pack, or it lists no abilities.`);
+  process.exit(2);
+}
+if (only) todo = todo.filter(([id, info]) => ofCard(id, info));
+if (ability) todo = todo.filter(([id]) => id === ability);
 if (todo.length === 0) {
-  console.log(only ? `No unscripted abilities for ${only}.` : "No unscripted abilities: every ability a card lists has a script.");
+  const what = ability ?? only;
+  if (review) console.log(`No scripted abilities for ${what}.`);
+  else console.log(what ? `No unscripted abilities for ${what}.` : "No unscripted abilities: every ability a card lists has a script.");
   process.exit(0);
 }
-console.log(`${todo.length} unscripted ability(ies):`);
+console.log(review ? `${todo.length} scripted ability(ies) to review against the card text:` : `${todo.length} unscripted ability(ies):`);
 const byCard = new Map();
 for (const [id, info] of todo) byCard.set(`${info.card}|${info.where}`, [...(byCard.get(`${info.card}|${info.where}`) ?? []), id]);
 for (const [key, ids] of byCard) {
   const info = index.get(ids[0]);
   console.log(`\n${info.card} "${info.name}" (${info.type}, ${info.where})`);
-  console.log(`  ids to script: ${ids.join(", ")}`);
+  console.log(`  ${review ? "ids to review" : "ids to script"}: ${ids.join(", ")}`);
   const lines = info.text.split("\n").map((l) => l.trim()).filter(Boolean);
   for (const line of lines) {
     const d = describe(line);
     console.log(`  text: ${clip(d.text, 240)}\n    shape: ${d.shape}${d.hints.length ? `\n    hints: ${d.hints.join("; ")}` : ""}`);
   }
 }
-console.log("\nNext: for each ability run the find-precedent skill with the card's wording, read the best script, write yours with a citing comment.");
+console.log(
+  review
+    ? "\nNext: read each script in abilities/index.ts against the text above, its precedent and the rulings; fix what differs, citing the source."
+    : "\nNext: for each ability run the find-precedent skill with the card's wording, read the best script, write yours with a citing comment.",
+);
 
-if (write) {
+if (write && !review) {
   const path = "abilities/index.ts";
   if (!existsSync(path)) {
     console.error("no abilities/index.ts to write into");

@@ -16,11 +16,12 @@ node .agents/skills/import-pack/scripts/import.mjs <path-to-pack-folder> [--id <
 
 Add `--dry` first to preview without writing anything. The script:
 
-1. runs `mc-pack import-marvelcdb <folder> --out . [--id <pack-id>]`, which renumbers codes to `x.<pack-id>.<NN>[a|b]`
-   and rewrites every reference;
+1. runs `mc-pack import-marvelcdb <folder> --out . [--id <pack-id>]` at the repo root, which renumbers codes to
+   `x.<pack-id>.<NN>[a|b]` and rewrites every reference;
 2. runs `mc-pack validate . --allow-unscripted`;
-3. prints the importer's notes (open items, a missing permission date, a guessed version), the real problems, and the
-   list of abilities still to script, each with its card and printed text.
+3. prints the importer's notes (open items, a missing permission date, a guessed version), the real problems (or, if
+   validate could not even start, why), and the list of abilities still to script, each with its card and printed
+   text. It exits 1 when validate fails for any reason other than unscripted abilities.
 
 It never overwrites an existing `abilities/index.ts` (it holds the author's scripts).
 

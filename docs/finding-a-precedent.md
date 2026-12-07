@@ -21,8 +21,8 @@ node .agents/skills/find-precedent/scripts/find.mjs --builder forcedInterrupt --
 ```
 
 The first form searches base-game card text and prints the best matches with the file and line of each card's
-script. The second lists scripts that use a builder. On first use it makes a sparse clone of the game repo into
-`.cache/game-repo` (about 60 MB; git only). Set `MC_GAME_REPO=/path/to/clone` to use a clone you already have. Read the
+script. The second lists scripts that use a builder. On first use it makes a sparse clone of the game repo, at the
+release of the SDK this repo pins, into `.cache/game-repo-v<version>` (about 60 MB; git only). Set `MC_GAME_REPO=/path/to/clone` to use a clone you already have. Read the
 top match's script, copy the shape, and cite it.
 
 ## Where things are in the game repo
@@ -32,7 +32,7 @@ top match's script, copy the shape, and cite it.
 | A base card's printed text and fields          | `packages/content/src/data/<set>/cards.ts` (the card's `text.printed`, `keywords`, `abilities`) |
 | Its script                                     | `packages/cards/src/...`: find it by the ability id (below)                            |
 | The DSL builders' source and doc comments      | `packages/cards/src/dsl/abilities.ts`, `effects.ts`, `values.ts`                       |
-| Worked community packs                         | `content-packs/community/carnage-nep`, `night-thrasher-dh`, `gwenpool-ptt` (their `abilities/index.ts` comment each ability with the base card it copies) |
+| Worked community packs                         | The [mods registry](https://github.com/quincarter/marvel-champions-mods)'s `packs/<id>/` folders (`carnage-nep`, `night-thrasher-dh`, `punisher-msp`, ...): their `abilities/index.ts` comment each ability with the base card it copies |
 | The sample packs                               | `content-packs/sample-hero`, `content-packs/sample-scenario`                           |
 | What each DSL builder is tested to do          | `packages/cards/src/dsl/*.test.ts` (one test file per primitive; read the one named after the builder) |
 

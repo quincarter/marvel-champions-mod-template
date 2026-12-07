@@ -137,7 +137,6 @@ jobs:
             exit 1
           fi
       - run: npx --no-install mc-pack validate .
-      - run: npx --no-install tsc --noEmit
       - run: npx --no-install mc-pack test .
 
   # The template repo only: a clean clone of the sample pack runs what a creator runs and builds it, then init-pack,
@@ -175,7 +174,6 @@ jobs:
           fi
       - run: |
           npx --no-install mc-pack validate .
-          npx --no-install tsc --noEmit
           npx --no-install mc-pack test .
           npx --no-install mc-pack build . --out build
       - name: init-pack, then validate the renamed pack

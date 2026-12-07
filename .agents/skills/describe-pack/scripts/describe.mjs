@@ -3,13 +3,15 @@
 // would write, and the TODOs only the creator can answer. Extra arguments are passed through to the helper, so the
 // same script also applies answers: `... --creator "Name" --permission-by "Name" --write`.
 //
-//   node .agents/skills/describe-pack/scripts/describe.mjs [helper flags]   (add --full to print the drafted files)
+//   node .agents/skills/describe-pack/scripts/describe.mjs [helper flags]   (--full prints the drafted files)
 import { spawnSync } from "node:child_process";
+import { join } from "node:path";
+import { REPO_ROOT } from "../../../../scripts/lib/pack-cards.mjs";
 
 const args = process.argv.slice(2);
 const full = args.includes("--full");
 const passed = args.filter((a) => a !== "--full");
-const r = spawnSync(process.execPath, ["scripts/describe.mjs", "--json", ...passed], { encoding: "utf8", maxBuffer: 16 * 1024 * 1024 });
+const r = spawnSync(process.execPath, [join(REPO_ROOT, "scripts", "describe.mjs"), "--json", ...passed], { encoding: "utf8", maxBuffer: 16 * 1024 * 1024 });
 if (r.stderr) process.stderr.write(r.stderr);
 let out;
 try {

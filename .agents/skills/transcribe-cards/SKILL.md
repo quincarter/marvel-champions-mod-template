@@ -10,6 +10,8 @@ The script does the bookkeeping (codes, numbers, names, copying WebP pictures). 
 ## 1. Run the script
 
 Name the pictures `<number>[a|b]-<card name>.<ext>` (`02-rook.webp`, `01a-sample-sentinel.png`, `01b-sam-pell.png`).
+The number is required: the script reports a picture with no number, or two pictures for the same code, and `--write`
+refuses until they are renamed, so a second run never gives a picture a new code.
 
 ```bash
 node .agents/skills/transcribe-cards/scripts/stubs.mjs <images-dir>                 # dry run: what needs a record
@@ -19,6 +21,15 @@ node .agents/skills/transcribe-cards/scripts/stubs.mjs <images-dir> --lang en --
 With `--write` it creates `.drafts/cards/<code>.json` (never in `cards/`, so validate keeps passing) with the code,
 number, set, `quantityInSet` and name filled and everything else marked `TODO`, and copies `.webp` pictures to
 `cards/<lang>/<code>.webp`. It lists pictures that need converting to WebP.
+
+A `b` picture is a card's back. The script never counts it as covered: it lists each back face with no record of its
+own as `CHECK`, and the `a` draft says the card has a back. Read both pictures: a hero identity's two faces are one
+record (`01a`); faces of different types are two records (`02a`, `02b`) linked by `otherFaceId` on both
+(docs/card-json.md, "Double-sided cards"), so write the `b` record too.
+
+A picture already in `cards/<lang>/` that differs from its source means the creator revised the card: the script
+reports it and `--write` refuses. Rerun with `--replace-pictures` to take the new pictures, then re-read each one and
+update its record (text, stats, traits), so the picture and the record never disagree.
 
 ## 2. What you do after
 

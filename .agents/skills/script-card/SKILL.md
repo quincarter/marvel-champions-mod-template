@@ -1,6 +1,6 @@
 ---
 name: script-card
-description: List the abilities that still have no script, each with its card, printed text and the builder its timing word suggests, then write the scripts from precedents. Use whenever `npm run validate` reports unscripted abilities or a new card needs its ability written.
+description: List the abilities that still have no script, each with its card, printed text and the builder its timing word suggests, then write the scripts from precedents (or, with --review, list scripted ones to check and correct). Use whenever `npm run validate` reports unscripted abilities or a new card needs its ability written.
 ---
 
 # Script a card's abilities
@@ -20,6 +20,15 @@ For each card it prints the ability ids to script, each printed ability line, th
 (`heroAction({ ... }, ...effects)`, `forcedResponse(after.<event>, ...)`, ...) and hints (a label such as
 `(attack)`, a limit, a cost before the arrow, "would" wording). `--write` adds only comments, never code.
 
+To check or fix a script that already exists (it does not match its card text, the Rules Reference or a ruling), list
+that card's scripted abilities the same way and correct them by the steps below, saying in the comment what changed
+and why:
+
+```bash
+node .agents/skills/script-card/scripts/stub.mjs --review --card x.my-hero.03
+node .agents/skills/script-card/scripts/stub.mjs --review --ability x.my-hero.03.dash
+```
+
 ## 2. What you do after
 
 For each ability, one at a time:
@@ -33,7 +42,11 @@ For each ability, one at a time:
    "would", "Then", "if you do". Map each to its builder; do not approximate.
 5. If the text reads two ways, ask the author (or the rules-reader agent) with both readings and a recommendation.
    If no builder can express it, leave the ability unscripted and report a DSL gap. Never guess.
-6. After a batch, run the validate-and-fix skill. Re-run this script: the list should shrink.
+6. Verify each new script against its precedent's engine test: trigger, cost, target, amount, and the negative
+   cases (declined, not offered when its condition fails, a limit). The ability-scripter agent's step 5 has the
+   checklist. A smoke game does not do this check for you.
+7. After a batch, run the validate-and-fix skill with its games. Re-run this script: the list should shrink. Report
+   every `[untested]` card as unverified, never as passing.
 
 Keywords (Retaliate, Guard, Surge, Toughness, Uses ...) are card data, not scripts: if the unscripted list names an
 ability that is only a keyword, remove it from the card's `abilities` instead.

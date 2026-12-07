@@ -31,9 +31,8 @@ permission to share.
 4. Edit `cards/`, `abilities/`, `decks/` and `art/`. Run these as you go:
 
    ```bash
-   npm run validate     # schema, card codes, abilities, files, credits
-   npm run typecheck    # your ability scripts
-   npm test             # plays headless games with your precon
+   npm run validate     # schema, card codes, abilities (type-checked), files, credits
+      npm test             # plays headless games with your precon
    ```
 
 5. Draft the pack's metadata (`pack.json`, `CREDITS.md`, `PERMISSION.md`, the registry file) from your finished
@@ -57,7 +56,7 @@ for example when a card needs an engine feature from a newer game release:
 
 ```bash
 npm install @champions-digital-game/mod-sdk@<version>   # or @latest; .npmrc keeps the pin exact
-npm run validate && npm run typecheck && npm test
+npm run validate && npm test
 git add package.json package-lock.json && git commit -m "SDK <version>"
 ```
 
@@ -104,7 +103,7 @@ Plain markdown, written to be read by an AI assistant as well as by you:
 | [docs/dsl-reference.md](docs/dsl-reference.md) | The ability DSL by group, with examples. [docs/dsl-reference-generated.md](docs/dsl-reference-generated.md) is the complete builder list, generated from the game's source. |
 | [docs/recipes.md](docs/recipes.md) | Common card text turned into scripts, each citing the base or community card it comes from. |
 | [docs/finding-a-precedent.md](docs/finding-a-precedent.md) | How to find a base-game card that does what yours does and read its script. |
-| [docs/validation-errors.md](docs/validation-errors.md) | Every message `validate`, `typecheck` and `test` print, and what to do. |
+| [docs/validation-errors.md](docs/validation-errors.md) | Every message `validate` and `test` print, and what to do. |
 | [docs/pack-metadata.md](docs/pack-metadata.md) | `pack.json`, credits, permission, the registry file, and how a community `mod.json` maps onto them. |
 
 `npm run describe` drafts the metadata from your cards (`--write` saves it). `AGENTS.md` tells an AI assistant how to

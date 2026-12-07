@@ -1,6 +1,6 @@
 # Validation errors and what to do
 
-`npm run validate` (`mc-pack validate .`) prints each problem as `<where>: <message>`. `npm run typecheck` checks your
+`npm run validate` (`mc-pack validate .`) prints each problem as `<where>: <message>`. `mc-pack validate` also type-checks your
 scripts with TypeScript. `npm test` (`mc-pack test .`) plays headless games. `npm run build` also validates. This guide
 lists the messages you will see, what each means and how to fix it.
 
@@ -70,7 +70,7 @@ by the DSL's own checks; read the sentence, it names the field. Common ones:
 - A message that names a builder option or a missing field (for example an attack without a label): the effect you
   used needs another argument; open its doc comment in [dsl-reference-generated.md](dsl-reference-generated.md).
 - `uses DSL feature "<feature>", which this game version lacks`: see below.
-- TypeScript errors in `npm run typecheck` (for example `Argument of type ... is not assignable`): you passed an
+- TypeScript errors that validate reports on `abilities/` paths (for example `Argument of type ... is not assignable`): you passed an
   argument of the wrong kind (a card name where a query goes, a number where a predicate goes). The builder's signature
   is in the generated reference; the recipe in [recipes.md](recipes.md) shows a correct call.
 

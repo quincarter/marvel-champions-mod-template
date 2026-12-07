@@ -9,7 +9,7 @@ finished cards plus a few facts only the creator knows. It is written for an AI 
 ```bash
 npm run describe                 # prints drafts of all four files and a TODO list
 npm run describe -- --json       # the same as JSON
-npm run describe -- --write      # writes pack.json, CREDITS.md, PERMISSION.md and submission/<id>.yaml
+npm run describe -- --write      # writes pack.json, CREDITS.md, PERMISSION.md and submission/<id>.yaml (a draft)
 ```
 
 `scripts/describe.mjs` reads what is in the repo (the cards, decks, encounter sets, scenarios, campaigns, picture
@@ -49,7 +49,7 @@ The author-written part (the build adds `schema`, `contents`, `files`, `totalByt
 | `license`                | `Fan-made, non-commercial; see CREDITS.md`.                                                              | Constant.                                                       |
 | `requires.app`           | The oldest game version that has every engine feature the scripts use, as a semver range.                | `>=0.1.0`; `npm run build` prints the real minimum, raise it if needed. |
 | `languages`              | `{ "base": "en", "available": ["en", "es"], "text": "en" }`. `base` is the fallback picture language; `available` has every `cards/<lang>/` folder; `text` is the language of the card records, only when it differs from `base`. | From the `cards/<lang>/` folders; `--base-language`, `--text-language`. |
-| `pictures`               | `{ "hero": { "<identity code>": "art/hero.webp" } }`: the hero select picture.                            | From `art/hero.*`.                                              |
+| `pictures`               | `{ "hero": { "<identity code>": "art/hero.webp" } }`: the hero select picture.                            | From `art/hero.*` when there is no mapping yet; an existing mapping is kept, and a missing file is a TODO. |
 | `altArt`                 | `{ "en": { "01088": "alt-art/en/01088.webp" } }`: alternate art for base cards or your own.               | From `alt-art/<lang>/<code>.webp`.                              |
 | `permission`             | `{ "status", "by", "date", "evidence", "scope", "languages", "note" }`: whether it is `granted` or `pending`, who allowed the store to distribute it, when, the proof, how far, which languages it covers (the original and each translation), and while pending what is missing. A `granted` one needs all but `note`. The store takes only `granted`, with `languages` covering every language in `languages.available` (`npx mc-pack validate . --publish`). | Flags, or `mod.json`. Never assumed. |
 | `templateCredit`         | The card template's creator (for example `Hitch`).                                                        | `--template-credit` or `mod.json` `template`.                   |
@@ -108,10 +108,11 @@ repo root or given with `--mod`. The fields map like this:
 | `id` (`ember_test`)                   | Pack id in kebab case (`ember-test`); card codes become `x.<pack-id>.<NN>`.                  |
 | `name`                                | `pack.json` `name`.                                                                          |
 | `kind` (`hero_pack`)                  | `kind` (`hero`, `scenario`, `modular`, `campaign`, `art`; a `_pack` suffix is dropped).       |
-| `author`                              | `authors: [author]`; `CREDITS.md` "Card design and art direction"; `permission.by` when granted. |
+| `author`                              | `authors: [author]`; `CREDITS.md` "Card design and art direction". Never `permission.by`: the grantor can be someone else. |
 | `template`                            | `templateCredit`; `CREDITS.md` "Card template".                                              |
 | `version` (`"1.2 (test edition)"`)    | `version` as semver from its leading number (`1.2.0`); if it has none the pack is `0.1.0`; the original text goes in `CREDITS.md` as "Source version". |
 | `permission.status`                   | `granted` is required to submit; anything else makes `PERMISSION.md` say "Do not publish it". |
+| `permission.by`                       | `permission.by` (the grantor). If missing it is a TODO: pass `--permission-by`.              |
 | `permission.scope`                    | `permission.scope`.                                                                          |
 | `permission.date`                     | `permission.date` (YYYY-MM-DD). If missing it is a TODO; the registry review asks for it.    |
 | (no field)                            | `permission.evidence`: ask for a link or quoted message.                                      |
