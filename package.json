@@ -13,6 +13,6 @@
     "test:scripts": "node --test \"scripts/*.test.mjs\""
   },
   "devDependencies": {
-    "@champions-digital-game/mod-sdk": "1.5.0"
+    "@champions-digital-game/mod-sdk": "1.6.0"
   }
 }
