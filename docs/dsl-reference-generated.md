@@ -1,6 +1,6 @@
 # DSL builder index (generated)
 
-Generated from the game's `packages/cards/src/dsl/*.ts` by `packages/mod-sdk/scripts/dsl-reference.mjs` (SDK 1.8.0). Do not edit by hand: regenerate it with `node packages/mod-sdk/scripts/dsl-reference.mjs --out dsl-reference-generated.md` in the game repo. Each entry is `name(signature)` and the first sentence of the builder's doc comment. A bare name is a constant (use it as is, without calling it). Types such as `TargetRef`, `Amount` and `Predicate` are defined in the game's engine and `values.ts`; the guide `dsl-reference.md` explains the common ones. Everything here is importable from `@champions-digital-game/mod-sdk`.
+Generated from the game's `packages/cards/src/dsl/*.ts` by `packages/mod-sdk/scripts/dsl-reference.mjs` (SDK 1.9.0). Do not edit by hand: regenerate it with `node packages/mod-sdk/scripts/dsl-reference.mjs --out dsl-reference-generated.md` in the game repo. Each entry is `name(signature)` and the first sentence of the builder's doc comment. A bare name is a constant (use it as is, without calling it). Types such as `TargetRef`, `Amount` and `Predicate` are defined in the game's engine and `values.ts`; the guide `dsl-reference.md` explains the common ones. Everything here is importable from `@champions-digital-game/mod-sdk`.
 
 ## Ability shapes, constant abilities, costs, limits and event patterns (`abilities.ts`)
 
@@ -323,7 +323,7 @@ Generated from the game's `packages/cards/src/dsl/*.ts` by `packages/mod-sdk/scr
 - `ifThen(condition: Predicate, then: EffectArg, otherwise?: EffectArg): EffectSpec`
 - `andThen(...effects: readonly EffectArg[]): EffectSpec` — The printed "Then": "….
 - `sentence(...effects: readonly EffectArg[]): EffectSpec` — One printed sentence whose responses wait for all of it: "Change to Gamma energy form and deal 7 damage to an enemy" (engine `EffectSpec sentence`; FFG rulings 126, Dec 8, 2023 and 137, Jan 11, 2024).
-- `option(label: string, ...rest: readonly (EffectArg | OptionSettings)[]): ChoiceOption` — One option of `chooseOne`; `when` limits it to states where it can happen, `tag` names it, `costEffects` says how many of its first effects are its cost (`OptionSettings`).
+- `option(label: string, ...rest: readonly (EffectArg | OptionSettings)[]): ChoiceOption` — One option of `chooseOne`; `when` limits it to states where it can happen, `tag` names it, `costEffects` says how many of its first effects are its cost, `shows` names the card to show beside it (`OptionSettings`).
 - `chooseOne(...options: readonly ChoiceOption[]): EffectSpec` — "Choose one: …" / "Choose to either … or …" (made by you).
 - `chooseOneBy(chooser: PlayerRef, ...options: readonly ChoiceOption[]): EffectSpec`
 - `choosePlayer(slot = "player", chooser: PlayerRef = you, opts: { readonly among?: PlayerRef; } = {},): EffectSpec` — "Choose a player." Refer to them with `chosenPlayer(slot)`.
@@ -460,7 +460,7 @@ Generated from the game's `packages/cards/src/dsl/*.ts` by `packages/mod-sdk/scr
 - `resolveSetups(cards: TargetRef, controller: PlayerRef = you): EffectSpec` — "Resolve the 'Setup' abilities on each of these cards" (MC60 p. 9 step 12) for cards already in play, placed by earlier effects: the first player orders those of two or more cards.
 - `putIntoPlayFromSetAside(slot: string, filter: TargetQuery, opts: { readonly attachTo?: TargetRef; readonly facedown?: boolean } = {},): EffectSpec[]` — "Setup: Put [your permanent card] into play" (RRG 1.8 "Permanent", p. 32: permanent cards are set aside before setup step 1, docs/phase7-wave6.md §3.74): every card of yours in your set-aside area that `filter` matches,…
 - `putLinkedAllyIntoPlay(controller: PlayerRef, slot = "linkedAlly"): EffectSpec[]` — "The player who defeated this minion puts the set-aside [title] ally into play under their control." (Absorbing Man 55056, Titania 55057, Whirlwind 55058, Zzzax 55059, `tt`; docs/phase7-wave9.md §3.57): the set-aside al…
-- `putIntoPlayFacedown(player: PlayerRef, as: FacedownRole, count?: Amount, opts: { readonly from?: "deck" | "discard" } = {},): EffectSpec` — "Put the top card of your deck into play facedown, engaged with you as a [Drone] minion." `opts.from: "discard"`: the top card of the player's discard pile instead ("put the top card of your discard pile facedown engage…
+- `putIntoPlayFacedown(player: PlayerRef, as: FacedownRole, count?: Amount, opts: { readonly from?: "deck" | "discard" | "encounterDiscard"; readonly cards?: CardSelector } = {},): EffectSpec` — "Put the top card of your deck into play facedown, engaged with you as a [Drone] minion." `opts.from: "discard"`: the top card of the player's discard pile instead ("put the top card of your discard pile facedown engage…
 - `AS_DRONE: FacedownRole`
 - `droneFromDeck(player: PlayerRef = you, count?: Amount): EffectSpec` — "… puts the top card of their deck into play facedown, engaged with them as a Drone minion."
 
@@ -1043,6 +1043,7 @@ Generated from the game's `packages/cards/src/dsl/*.ts` by `packages/mod-sdk/scr
 - `aPlayerDiscardsFromTheirDeck(): EventPattern` — "After any number of cards are discarded from the top of a player's deck" (Skrull Business, `cw` 56056; docs/phase7-wave10-box-heroes.md B3.3), on a card in play: the cards one effect or one cost discarded from any play…
 - `cardPutIntoScenarioArea(area?: string, opts: { readonly from?: "deck" | "hand" | "discard" | readonly ("deck" | "hand" | "discard")[]; readonly notFromSelf?: boolean; } = {},): EventPattern` — "When a card is put into Damnation from a player's deck" (Exposing Intentions, community pack `mephisto-nep` 14): `on.cardPutIntoScenarioArea("Damnation", { from: "deck" })`.
 - `discardedFromEncounterDeck(card: TargetQuery = {}, opts: { readonly how?: "effect" | "cost"; readonly by?: LeaveCauseSide } = {},): EventPattern`
+- `wouldBeDiscardedFromEncounterDeck(card: TargetQuery = {}, opts: { readonly by?: LeaveCauseSide } = {},): EventPattern` — "When a card is discarded from the top of the encounter deck" (Lilin Army, community pack `mephisto-nep` 1.2.6; #1552): the interrupt before the discard (engine `TriggerEvent encounterCardBeingDiscarded`), the card stil…
 - `youResolveAbility(abilityId: string): EventPattern` — "After you resolve [card]'s '[Name]' ability" (Talon Line, `falcon` 53012: "After you resolve Falcon's 'Eagle-Eyed' ability"; docs/phase7-wave9.md §3.43 (c)): the ability with that id resolved, its controller being "you…
 - `boostCardResolved(during: Who): EventPattern` — "After you resolve a boost card during [enemy]'s activation" (Mysterio I–III, `sm` 27084–27086; docs/phase7-wave5.md §3.5): after its Boost ability and its icon count, before it is discarded.
 - `boostCardGiven(opts: { readonly activation?: "attack" | "scheme"; readonly to?: Who; readonly againstYou?: boolean } = {},): EventPattern` — "After [an attacking enemy] is given a facedown boost card" (Up, Up, and Away, `falcon` 53005; docs/phase7-wave9.md §3.44): each facedown boost card given, one event and one response window per card: the activation's ow…
@@ -1078,4 +1079,4 @@ Generated from the game's `packages/cards/src/dsl/*.ts` by `packages/mod-sdk/scr
 - `youSpendThis(opts: { readonly toPlay?: TargetQuery } = {}): EventPattern`
 - `resourcesGenerated(opts: { readonly by?: "you" | "engaged" } = {}): EventPattern` — "After [a player] generates any number of resources" (docs/phase7-wave5.md §3.25), once per payment per player who generated at least 1; the number generated is `eventAmount`, the player `eventPlayer`.
 
-<!-- 979 exports -->
+<!-- 980 exports -->
