@@ -1,6 +1,6 @@
 # DSL builder index (generated)
 
-Generated from the game's `packages/cards/src/dsl/*.ts` by `packages/mod-sdk/scripts/dsl-reference.mjs` (SDK 1.10.0). Do not edit by hand: regenerate it with `node packages/mod-sdk/scripts/dsl-reference.mjs --out dsl-reference-generated.md` in the game repo. Each entry is `name(signature)` and the first sentence of the builder's doc comment. A bare name is a constant (use it as is, without calling it). Types such as `TargetRef`, `Amount` and `Predicate` are defined in the game's engine and `values.ts`; the guide `dsl-reference.md` explains the common ones. Everything here is importable from `@champions-digital-game/mod-sdk`.
+Generated from the game's `packages/cards/src/dsl/*.ts` by `packages/mod-sdk/scripts/dsl-reference.mjs` (SDK 1.11.0). Do not edit by hand: regenerate it with `node packages/mod-sdk/scripts/dsl-reference.mjs --out dsl-reference-generated.md` in the game repo. Each entry is `name(signature)` and the first sentence of the builder's doc comment. A bare name is a constant (use it as is, without calling it). Types such as `TargetRef`, `Amount` and `Predicate` are defined in the game's engine and `values.ts`; the guide `dsl-reference.md` explains the common ones. Everything here is importable from `@champions-digital-game/mod-sdk`.
 
 ## Ability shapes, constant abilities, costs, limits and event patterns (`abilities.ts`)
 
@@ -288,7 +288,7 @@ Generated from the game's `packages/cards/src/dsl/*.ts` by `packages/mod-sdk/scr
 - `dealDamage(n: Amount, target: TargetRef, opts: { readonly bind?: string; readonly perTarget?: boolean; readonly sourceFromEvent?: boolean; readonly by?: PlayerRef; readonly fromAttack?: boolean; readonly additional?: boolean; readonly usesAtk?: boolean; reado…` — "Deal N damage to X" — not an attack (no guard, no retaliate).
 - `takeDamage(n: Amount, player: PlayerRef = you, opts: { readonly unpreventable?: boolean } = {},): EffectSpec` — "You take N damage" / "Take N damage": your identity takes it.
 - `placeThreat(n: Amount, target: TargetRef, opts: { readonly bind?: string; readonly ofRemovedThreat?: true } = {},): EffectSpec` — `ofRemovedThreat`: "place that threat on …" in an interrupt to a removal; when the removal is part of a move, the moved threat goes here instead of to the move's destination (`EffectSpec placeThreat.ofRemovedThreat`).
-- `removeThreat(n: Amount, target: TargetRef, opts: { readonly bind?: string; readonly ignoreCrisis?: boolean; readonly by?: PlayerRef } = {},): EffectSpec` — "Remove N threat" — not a thwart, unless the ability is labeled "(thwart)": the engine then resolves it as `thwart` by your identity (RRG 1.8 "Labeled Ability", p. 26), so either builder may be used there.
+- `removeThreat(n: Amount, target: TargetRef, opts: { readonly bind?: string; readonly ignoreCrisis?: boolean; readonly by?: PlayerRef; readonly perTarget?: boolean; } = {},): EffectSpec` — "Remove N threat" — not a thwart, unless the ability is labeled "(thwart)": the engine then resolves it as `thwart` by your identity (RRG 1.8 "Labeled Ability", p. 26), so either builder may be used there.
 - `placeDamage(n: Amount, target: TargetRef): EffectSpec`
 - `setRemainingHitPoints(n: Amount, target: TargetRef): EffectSpec` — "Set his hit point dial to N instead" (Captain America's Helmet, `cap` pack): sets the remaining-hit-points dial directly.
 - `resetHitPoints(target: TargetRef, opts: { readonly to?: Amount } = {}): EffectSpec` — "Reset his hit points" (MaGog, `mojo`; docs/phase7-wave6.md §3.67): the dial set to the character's maximum hit points, whatever modifies them.
@@ -563,6 +563,7 @@ Generated from the game's `packages/cards/src/dsl/*.ts` by `packages/mod-sdk/scr
 - `addMainSchemeStageToVictoryDisplay(scheme?: TargetRef): EffectSpec` — "Add this card / this scheme to the victory display" (The Brotherhood Strikes! 1B and its stage 2Bs; docs/phase7-wave6.md §3.19): the current stage goes to the victory display.
 - `completeMainScheme(scheme: TargetRef = theMainScheme): EffectSpec` — "If all the players at this stage are defeated, this stage is complete." (Kang's stage 3 cards).
 - `endGame(result: "win" | "loss", reason?: "mainSchemeCompleted" | "allPlayersDefeated" | "cardAbility",): EffectSpec` — "The players win/lose the game." (docs/phase7-wave2.md §3.4, used where `Scenario.victory` is `"cardAbility"`).
+- `winByCardText(): EffectSpec` — "The players win the game" on a text no villain's defeat answers ("If there is no threat here", The Great Escape 3B): the log names the card instead of saying the villain is defeated.
 - `addVillain(villain: TargetRef, opts: { readonly reveal?: boolean; readonly bind?: string; readonly row?: "shuffled"; readonly inPlay?: "reveal"; } = {},): EffectSpec` — `row: "shuffled"`: "Shuffle the … villains, then reveal them in a row from left to right.
 - `discardStatusesTokensAndAttachments(target: TargetRef): readonly EffectSpec[]` — "Discard each status card, token, and attached card from it" (Chamber of Vile Secrets 2A, Shadowland 65039a): its stunned, confused and tough status cards, its counters, its damage and threat tokens (`EffectSpec discard…
 - `setVillainAside(villain: TargetRef): EffectSpec` — "Set this villain aside." (the Sinister Six's When Defeated, MC27 p. 15): back to the set-aside area as a new copy, where `addVillain` can bring it back. docs/phase7-wave5.md §3.1.
@@ -702,6 +703,7 @@ Generated from the game's `packages/cards/src/dsl/*.ts` by `packages/mod-sdk/scr
 - `otherFaceOf(ref: TargetRef): Pick<TargetQuery, "otherFaceOf">` — "The [PRELATE] minions are found on the reverse sides of the [OVERSEER] minions" (MC45 p. 14): the card that is the other face of a card the ref names, as a card of its own (`otherFaceId`), wherever it is: `encounterSet…
 - `notMatching(excluded: TargetQuery): Pick<TargetQuery, "not">` — The negation of a query filter, for one with no `without…` sibling: "a minion that does not share a title with a card in play" is `query("minion", notMatching(sharesTitleWith(each(…))))`.
 - `canTakeStatus(status: StatusName): Pick<TargetQuery, "canTakeStatus">` — "A character that can be given a [stunned / confused / tough] status card": one given to it now would be placed, which is the check the give itself makes (RRG 1.8 "Status Cards", p. 41: one of each type, a second stunne…
+- `canTakeAnyStatus(): Pick<TargetQuery, "anyOf">` — "Give a status card of your choice to a character": one that has room for at least one of the three types (`canTakeStatus`).
 - `encounterSetOf(ref: TargetRef): Pick<TargetQuery, "encounterSetOf">` — "… a card from the [X] Nemesis set" (Yellowjacket's Plan, `ant` 12029): `query(categories, encounterSetOf(self))` — every printed "a card from the <X> set" in cycle 1 sits on a card that is itself a member of that set, …
 - `ofChosenCardType(bind: string): Pick<TargetQuery, "cardTypeIs">` — "Each card of the chosen type" (Psychic Override, `next_evol` 40178; docs/phase7-wave7.md §3.33): the card's type is the one `chooseCardType(bind)` bound earlier in the same ability.
 - `notOfChosenCardType(bind: string): Pick<TargetQuery, "not">` — "Each card … that is not of that type": every card the chosen type does not match.
@@ -865,6 +867,7 @@ Generated from the game's `packages/cards/src/dsl/*.ts` by `packages/mod-sdk/scr
 - `canUseBasicPower(powers: readonly ("attack" | "thwart")[], player: PlayerRef = you, terms?: BasicPowerTerms,): Predicate`
 - `canPayResources(resources: ResourceRequirement, player: PlayerRef = you, opts: { readonly distinctTypes?: number } = {},): Predicate` — `player` could pay `spendResources(resources, …, player, { distinctTypes })` right now, from the hand cards and resource abilities that spend would offer them, priced as the spend prices it (engine `canPayResources`).
 - `canRemoveThreatFrom(scheme: TargetRef, opts: { readonly ignoreCrisis?: boolean } = {}): Predicate` — Threat can be removed from at least one scheme `scheme` names by this card, in a removal that is not a thwart: no crisis icon (unless `ignoreCrisis`) and no "threat cannot be removed" rule stops it (engine `canRemoveThr…
+- `canHeal(character: TargetRef): Predicate` — This card can heal at least one character `character` names (engine `canHeal`: no "cannot be healed" rule stops it).
 - `canSpendDifferentResources(count: number, player: PlayerRef = you): Predicate` — `player` could pay `spendDifferentResources(count, …)`: `count` resources of `count` different types (a wild being any one type).
 - `varAtLeast(name: string, n = 1): Predicate`
 - `outsideFact(fact: SetupOutsideFact, player: PlayerRef = you): Predicate` — A fact from outside the game that `player`'s seat supplied at setup (docs/phase7-wave7.md §3.83); absent is false.
@@ -1079,4 +1082,4 @@ Generated from the game's `packages/cards/src/dsl/*.ts` by `packages/mod-sdk/scr
 - `youSpendThis(opts: { readonly toPlay?: TargetQuery } = {}): EventPattern`
 - `resourcesGenerated(opts: { readonly by?: "you" | "engaged" } = {}): EventPattern` — "After [a player] generates any number of resources" (docs/phase7-wave5.md §3.25), once per payment per player who generated at least 1; the number generated is `eventAmount`, the player `eventPlayer`.
 
-<!-- 980 exports -->
+<!-- 983 exports -->
